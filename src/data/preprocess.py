@@ -1,4 +1,4 @@
-#Tiền xử lý dùng chung cho Linear, Random Forest, XGBoost.
+# Tiền xử lý dùng chung cho Linear, Random Forest, XGBoost và pipeline dữ liệu.
 from pathlib import Path
 
 import numpy as np
@@ -8,9 +8,17 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-ROOT = Path(__file__).resolve().parents[1]
+# Neo đường dẫn về thư mục gốc dự án (lùi 2 cấp từ src/data/preprocess.py)
+ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data" / "processed"
+REPORTS_DIR = ROOT / "reports"
+
+# Các file dữ liệu chuẩn hóa trỏ tập trung tại đây
+CLEAN_FILE = DATA_DIR / "hcm_housing_clean.csv"
+FILTERED_FILE = DATA_DIR / "hcm_housing_filtered.csv"
+
 TARGET = "price"
+DEDUP_KEY = ["address", "area", "price"]   # cùng số nhà + diện tích + giá = cùng 1 căn bị đăng lại
 
 # 10 cột gốc + 3 cột tạo thêm = 13 feature (v1)
 RAW_NUMERIC = ["area", "floors", "bedrooms", "bathrooms", "frontage", "access_road"]
@@ -81,4 +89,3 @@ def load_split(name, version="v1", data_dir=DATA_DIR):
         raise FileNotFoundError(f"Chưa có {path}. Chạy bước chia dữ liệu (T12) trước.")
     df = pd.read_csv(path, encoding="utf-8-sig").dropna(subset=[TARGET])
     return df[get_raw_columns(version)], np.log1p(df[TARGET])
-

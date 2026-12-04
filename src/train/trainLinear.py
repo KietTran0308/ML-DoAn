@@ -2,8 +2,8 @@ import joblib
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 
-from metrics import report, save_results
-from preprocess import ROOT, build_preprocessor, load_split
+from data.metrics import report, save_results
+from data.preprocess import ROOT, build_preprocessor, load_split
 
 VERSION = "v1"
 MODEL_PATH = ROOT / "models" / "linear.pkl"

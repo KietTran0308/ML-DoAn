@@ -7,8 +7,8 @@ from sklearn.model_selection import KFold, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from xgboost import XGBRegressor
 
-from metrics import REPORTS_DIR, report, save_results
-from preprocess import ROOT, build_preprocessor, load_split
+from data.metrics import REPORTS_DIR, report, save_results
+from data.preprocess import ROOT, build_preprocessor, load_split
 
 VERSION = "v1"
 MODEL_PATH = ROOT / "models" / "xgboost.pkl"

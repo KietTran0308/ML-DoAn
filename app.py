@@ -7,11 +7,10 @@ import requests
 import streamlit as st
 
 import sys
-import joblib
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
-from preprocess import add_features, get_raw_columns
+from predict import available_models, load_model, predict_price
 
 API_URL = "http://127.0.0.1:8000"   # địa chỉ API (api.py)
 
@@ -436,10 +435,10 @@ def page_overview():
     <div class="hero">
         <h1>🏙️ {APP_TITLE}</h1>
         <p>Hệ thống phân tích thị trường bất động sản và mô hình hóa dự đoán giá nhà phố bằng Machine Learning.</p>
-        <span class="chip">📊 {len(df):,} bất động sản</span>
-        <span class="chip">📍 {n_dist} quận / huyện</span>
-        <span class="chip">🧩 {len(df.columns) - 1} đặc trưng đầu vào</span>
-        <span class="chip">💰 Đơn vị: Tỷ VNĐ</span>
+        <span class="chip"> {len(df):,} bất động sản</span>
+        <span class="chip">{n_dist} quận / huyện</span>
+        <span class="chip">{len(df.columns) - 1} đặc trưng đầu vào</span>
+        <span class="chip">Đơn vị: Tỷ VNĐ</span>
     </div>""", unsafe_allow_html=True)
 
     c = st.columns(4)
@@ -454,12 +453,19 @@ def page_overview():
     clean_desc = f"{clean_o.shape[1]} cột · tách quận/phường" if clean_o is not None else "Chưa có file"
     removed = (len(get_df("clean")) - len(get_df("filtered"))) if get_df("clean") is not None and get_df("filtered") is not None else None
     filt_desc = f"Loại {removed:,} mẫu ngoại lai" if removed is not None else "Chưa có file"
+
+    avail = available_models()
+    b5_cnt = f"{len(avail)} mô hình" if avail else "Chưa có model"
+    b5_desc = ", ".join(avail[:2]) + ("..." if len(avail) > 2 else "") if avail else "Chạy script trong src/train/"
+    b5_cls = "" if avail else "soon"
+
     items = [
         ("BƯỚC 1", "Dữ liệu gốc", n_rows("raw"), raw_desc, ""),
         ("BƯỚC 2", "Làm sạch", n_rows("clean"), clean_desc, ""),
         ("BƯỚC 3", "Lọc ngoại lai", n_rows("filtered"), filt_desc, ""),
-        ("BƯỚC 4", "Chia tập dữ liệu", f'{n_rows("train")} / {n_rows("dev")} / {n_rows("test")}', "Train · Dev · Test", ""),
-        ("BƯỚC 5", "Mô hình dự đoán", "Chờ tích hợp", "Đang huấn luyện trên Notebook", "soon"),
+        ("BƯỚC 4", "Chia tập dữ liệu", f'{n_rows("train")} / {n_rows("dev")} / {n_rows("test")}', "Train · Dev · Test",
+         ""),
+        ("BƯỚC 5", "Mô hình dự đoán", b5_cnt, b5_desc, b5_cls),
     ]
     cells = [
         f'<div class="flow-card {s}"><div class="tag">{t}</div><div class="ttl">{ti}</div>'
@@ -494,7 +500,7 @@ def page_overview():
 # TRANG 2: DỮ LIỆU & TIỀN XỬ LÝ
 # ============================================================
 def page_data():
-    page_header("🧹 Dữ liệu & tiền xử lý", "Theo dõi sự thay đổi của dữ liệu qua từng bước làm sạch và phân chia.")
+    page_header("Dữ liệu & tiền xử lý", "Theo dõi sự thay đổi của dữ liệu qua từng bước làm sạch và phân chia.")
     t1, t2, t3 = st.tabs(["1 · Raw → Clean", "2 · Lọc giá trị bất thường", "3 · Chia Train / Dev / Test"])
 
     with t1:
@@ -762,114 +768,142 @@ def page_explore():
 # ============================================================
 # TRANG 4: HUẤN LUYỆN MÔ HÌNH (khung giao diện sẵn sàng kết nối)
 # ============================================================
-MODEL_FILES = {   # giữ giống api/api.py
-    "XGBoost": "xgboost.pkl",
-    "XGBoost Optimized": "xgboost_optimized_model.pkl",
-    "Random Forest": "random_forest.pkl",
-    "Random Forest (model 2)": "random_forest_model.pkl",
-    "Linear Regression": "linear.pkl",
-    "Linear Regression (Liner_Model)": "Liner_Model.pkl",
-    "Ridge Regression": "ridge.pkl",
-    "Lasso Regression": "lasso.pkl",
-}
-# Các file dự đoán thẳng giá (tỷ đồng); file còn lại dự đoán log1p(price)
-RAW_PRICE_FILES = {"Liner_Model.pkl"}
-
-
-def predict_price(model, file, df):
-    """Chuẩn bị đúng cột mà từng model cần, trả về giá dự đoán (tỷ đồng)."""
-    num_cols = ["area", "floors", "bedrooms", "bathrooms", "frontage", "access_road"]
-    raw_cols = list(get_raw_columns())
-    needed = list(getattr(model, "feature_names_in_", raw_cols))
-    cols = list(dict.fromkeys(raw_cols + [c for c in needed if c in df.columns]))
-    X = df.reindex(columns=cols)
-    nums = [c for c in num_cols if c in X.columns]
-    cats = [c for c in raw_cols if c not in num_cols]
-    X[nums] = X[nums].astype(float)
-    X[cats] = X[cats].astype(object).where(X[cats].notna(), np.nan)
-    if any(c not in X.columns for c in needed):
-        X = add_features(X.copy())   # tạo thêm các cột đặc trưng
-    missing = [c for c in needed if c not in X.columns]
-    if missing:
-        raise ValueError(f"Thiếu cột: {', '.join(missing)}")
-    pred = np.asarray(model.predict(X[needed]), dtype=float)
-    return pred if file in RAW_PRICE_FILES else np.expm1(pred)
-
-
 def evaluate_models(names):
     dev = get_df("dev")
     if dev is None:
         st.warning("Chưa tìm thấy file dev.csv.")
-        return None
+        return None, None
 
     y = dev["price"].to_numpy()
-
     rows = []
+    preds_map = {}
+
     for name in names:
-        file = MODEL_FILES.get(name)
-        path = ROOT / "models" / file if file else None
-        if path is None or not path.exists():
+        if name not in available_models():
             st.warning(f"{name} chưa có model đã lưu để đánh giá.")
             continue
         try:
-            pred = predict_price(joblib.load(path), file, dev)
+            pred = predict_price(load_model(name), dev)
             err = y - pred
+            mape = np.mean(np.abs(err) / np.maximum(y, 1e-6)) * 100
             rows.append({
                 "Mô hình": name,
-                "MAE": np.mean(np.abs(err)),
-                "RMSE": np.sqrt(np.mean(err ** 2)),
-                "R²": 1 - np.sum(err ** 2) / np.sum((y - y.mean()) ** 2),
+                "MAE (tỷ)": round(float(np.mean(np.abs(err))), 3),
+                "RMSE (tỷ)": round(float(np.sqrt(np.mean(err ** 2))), 3),
+                "MAPE (%)": round(float(mape), 2),
+                "R²": round(float(1 - np.sum(err ** 2) / np.sum((y - y.mean()) ** 2)), 3),
             })
+            preds_map[name] = pred
         except Exception as e:
             st.warning(f"Không đánh giá được {name}: {e}")
 
-    return pd.DataFrame(rows).sort_values("RMSE") if rows else None
+    if not rows:
+        return None, None
+
+    res_df = pd.DataFrame(rows).sort_values("RMSE (tỷ)").reset_index(drop=True)
+    detail_df = pd.DataFrame({
+        "Quận / huyện": dev["district"].values,
+        "Diện tích (m²)": dev["area"].values,
+        "Giá thực tế (tỷ)": y,
+        **preds_map,
+    })
+    return res_df, detail_df
+
 
 def page_train():
-    page_header("Đánh giá mô hình", "So sánh hiệu năng các model đã lưu trên tập dữ liệu bất động sản.")
+    page_header("Đánh giá mô hình", "So sánh hiệu năng các model đã lưu trên tập dữ liệu kiểm định (Dev).")
 
     left, right = st.columns([1, 1.65])
     with left:
         with st.container(border=True):
             st.markdown("#### ⚙️ Thiết lập đánh giá")
             st.info(f"📊 **Train:** {n_rows('train')} | **Dev:** {n_rows('dev')} | **Test:** {n_rows('test')} mẫu")
-            available = [n for n, f in MODEL_FILES.items() if (ROOT / "models" / f).exists()]
+            available = available_models()
             models = st.multiselect("Chọn các model so sánh", available, default=available)
             st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
             if st.button("📊 Đánh giá trên tập Dev", disabled=not models, type="primary", use_container_width=True):
                 with st.spinner("Đang đánh giá..."):
-                    st.session_state["model_results"] = evaluate_models(models)
+                    res_df, detail_df = evaluate_models(models)
+                    st.session_state["model_results"] = res_df
+                    st.session_state["model_preds_detail"] = detail_df
             st.caption("💡 Chỉ dùng các model đã lưu trong `models/`, không huấn luyện lại.")
 
     results = st.session_state.get("model_results")
+    detail_df = st.session_state.get("model_preds_detail")
 
     with right:
         st.markdown("#### 📈 Bảng tổng hợp kết quả")
         if results is None:
             c = st.columns(3)
             for col, name, unit in zip(c, ["MAE", "RMSE", "R² Score"], ["Sai số tuyệt đối", "Sai số toàn phương", "Độ phù hợp"]):
-                with col: card(name, "—", unit)
+                with col:
+                    card(name, "—", unit)
             st.markdown("""
             <div class="empty-box">
                 <div style="font-size:1.1rem; font-weight:700; color:#f8fafc; margin-bottom:4px;">⏳ Chưa có kết quả đánh giá</div>
-                Bấm <b>Đánh giá trên tập Dev</b> để xem bảng xếp hạng và biểu đồ so sánh RMSE.
+                Bấm <b>Đánh giá trên tập Dev</b> để xem bảng xếp hạng, biểu đồ RMSE và đối chiếu Actual vs. Predicted.
             </div>
             """, unsafe_allow_html=True)
             skeleton = pd.DataFrame({
                 "Mô hình": models or ["Chưa chọn mô hình"],
-                "MAE (tỷ)": "—", "RMSE (tỷ)": "—", "R²": "—", "Trạng thái": "Chưa đánh giá"
+                "MAE (tỷ)": "—", "RMSE (tỷ)": "—", "MAPE (%)": "—", "R²": "—", "Trạng thái": "Chưa đánh giá"
             })
             show(st.dataframe, skeleton, hide_index=True)
         else:
-            best = results.sort_values("RMSE").iloc[0]
+            best = results.iloc[0]
             c = st.columns(3)
-            with c[0]: card("Mô hình tối ưu", str(best["Mô hình"]), "RMSE thấp nhất trên tập Dev", accent=True)
-            with c[1]: card("RMSE tốt nhất", f'{best["RMSE"]:.3f} tỷ', "Căn bậc hai sai số bình phương TB")
-            with c[2]: card("Hệ số R²", f'{best["R²"]:.3f}', "Mức độ giải thích phương sai")
+            with c[0]:
+                card("Mô hình tối ưu", str(best["Mô hình"]), "RMSE thấp nhất trên tập Dev", accent=True)
+            with c[1]:
+                card("MAE / RMSE tốt nhất", f'{best["MAE (tỷ)"]:.2f} / {best["RMSE (tỷ)"]:.2f} tỷ', f'Sai số phần trăm MAPE: {best["MAPE (%)"]:.1f}%')
+            with c[2]:
+                card("Hệ số R²", f'{best["R²"]:.3f}', "Mức độ giải thích phương sai")
             show(st.dataframe, results, hide_index=True)
-            fig = px.bar(results, x="Mô hình", y="RMSE", color="RMSE", color_continuous_scale="Blues_r",
+
+            fig = px.bar(results, x="Mô hình", y="RMSE (tỷ)", color="RMSE (tỷ)",
+                         color_continuous_scale="Blues_r", text="RMSE (tỷ)",
                          title="So sánh sai số RMSE giữa các model")
-            plot(fig, H(300))
+            fig.update_traces(texttemplate="%{text:.3f}", textposition="outside", cliponaxis=False)
+            fig.update_layout(coloraxis_showscale=False)
+            plot(fig, H(280))
+
+    # --- BIỂU ĐỒ ACTUAL VS. PREDICTED ---
+    if results is not None and detail_df is not None:
+        section("Kiểm chứng trực quan: Giá thực tế vs. Giá dự đoán (Actual vs. Predicted)")
+        model_opts = results["Mô hình"].tolist()
+        sel_model = st.selectbox("Chọn mô hình để soi chi tiết sai số từng căn nhà", model_opts, index=0)
+
+        plot_df = detail_df[["Quận / huyện", "Diện tích (m²)", "Giá thực tế (tỷ)", sel_model]].copy()
+        plot_df.rename(columns={sel_model: "Giá dự đoán (tỷ)"}, inplace=True)
+        plot_df["Chênh lệch (tỷ)"] = (plot_df["Giá dự đoán (tỷ)"] - plot_df["Giá thực tế (tỷ)"]).round(2)
+        plot_df["Sai số tuyệt đối (tỷ)"] = plot_df["Chênh lệch (tỷ)"].abs()
+
+        col_chart, col_err = st.columns([1.45, 1])
+        with col_chart:
+            with st.container(border=True):
+                max_val = float(max(plot_df["Giá thực tế (tỷ)"].max(), plot_df["Giá dự đoán (tỷ)"].max()))
+                fig_scatter = px.scatter(
+                    plot_df,
+                    x="Giá thực tế (tỷ)",
+                    y="Giá dự đoán (tỷ)",
+                    color="Sai số tuyệt đối (tỷ)",
+                    color_continuous_scale="Turbo",
+                    hover_data=["Quận / huyện", "Diện tích (m²)", "Chênh lệch (tỷ)"],
+                    opacity=0.72,
+                    title=f"Actual vs. Predicted — {sel_model} (Đường đứt nét = Dự đoán chuẩn 100%)",
+                )
+                fig_scatter.add_shape(
+                    type="line", x0=0, y0=0, x1=max_val, y1=max_val,
+                    line=dict(color="#10b981", width=2, dash="dash"),
+                )
+                plot(fig_scatter, H(420))
+
+        with col_err:
+            with st.container(border=True):
+                st.markdown("#### 🔍 Top 10 căn dự đoán lệch nhiều nhất")
+                st.caption("Dùng để phân tích lỗi (Error Analysis) các ca ngoại lai khó đoán:")
+                top_err = plot_df.sort_values("Sai số tuyệt đối (tỷ)", ascending=False).head(10).drop(columns=["Sai số tuyệt đối (tỷ)"])
+                show(st.dataframe, top_err.round(2), hide_index=True, height=345)
 
     section("Danh sách đặc trưng đầu vào (Features)")
     tr = get_df("train")
@@ -1025,7 +1059,10 @@ def page_predict():
                 m1, m2 = st.columns(2)
                 m1.metric("Số căn tương đồng", f"{len(sim):,} căn")
                 m2.metric("Giá trung vị khu vực", money(sim["price"].median()))
-                st.caption(f"Khoảng giá phổ biến (Q1–Q3): **{sim['price'].quantile(.25):.2f} – {sim['price'].quantile(.75):.2f} tỷ**")
+                st.caption(
+                    f"Khoảng giá phổ biến của 50% giao dịch (phân vị 25%–75%): "
+                    f"**{sim['price'].quantile(.25):.2f} – {sim['price'].quantile(.75):.2f} tỷ**"
+                )
                 fig = px.histogram(sim, x="price", nbins=22, labels={"price": "Giá giao dịch (tỷ đồng)"})
                 fig.add_vline(x=float(sim["price"].median()), line_dash="dash", line_color="#f59e0b",
                               annotation_text="Trung vị", annotation_position="top right")
@@ -1037,11 +1074,11 @@ def page_predict():
 # SIDEBAR + ĐIỀU HƯỚNG
 # ============================================================
 PAGES = {
-    "🏠  Tổng quan dự án": page_overview,
-    "🧹  Dữ liệu & Tiền xử lý": page_data,
-    "📊  Khám phá dữ liệu": page_explore,
-    "🧠  Đánh giá mô hình": page_train,
-    "🏡  Dự đoán giá nhà": page_predict,
+    "Tổng quan dự án": page_overview,
+    "Dữ liệu & Tiền xử lý": page_data,
+    "Khám phá dữ liệu": page_explore,
+    "Đánh giá mô hình": page_train,
+    "Dự đoán giá nhà": page_predict,
 }
 
 with st.sidebar:
