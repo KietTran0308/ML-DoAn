@@ -1,3 +1,11 @@
+import sys
+from pathlib import Path
+
+# Đảm bảo import được từ thư mục src/ dù chạy ở bất kỳ thư mục nào
+SRC_DIR = Path(__file__).resolve().parents[1]
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
 import argparse
 import json
 

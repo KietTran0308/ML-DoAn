@@ -19,6 +19,7 @@ reports/           bảng kết quả (csv/json) do các script sinh ra
 api/api.py         API dự đoán (FastAPI)
 predict.py         module nạp mô hình và dự đoán dùng chung cho API & giao diện
 app.py             giao diện web (Streamlit)
+```
 
 ## Cài đặt
 
@@ -38,9 +39,9 @@ Chạy từ thư mục gốc của dự án, theo đúng thứ tự:
 |---|---------------------------------------------------------------------|---|
 | 1. Làm sạch | chạy `notebooks/01_lam_sach_va_chuan_hoa_du_lieu.ipynb`             | `data/processed/hcm_housing_clean.csv` |
 | 2. Gộp tin trùng + lọc ngoại lai | `python src/data/cleanData.py`                                      | `hcm_housing_filtered.csv`, `reports/outlier_decision.csv` |
-| 3. Chia 70/15/15 | `python src/train/splitData.py`                                     | `train.csv`, `dev.csv`, `test.csv` |
-| 4. Huấn luyện | `python src/trainBaseLine.py`                                       | `reports/results_baseline.csv` |
-| | `python src/train/trainLiner.py`                                    | `models/linear.pkl` |
+| 3. Chia 70/15/15 | `python src/data/splitData.py`                                      | `train.csv`, `dev.csv`, `test.csv` |
+| 4. Huấn luyện | `python src/train/trainBaseLine.py`                                 | `reports/results_baseline.csv` |
+| | `python src/train/trainLinear.py`                                   | `models/linear.pkl` |
 | | `python src/train/trainLasso.py`                                    | `models/lasso.pkl` |
 | | `python src/train/trainRidge.py`                                    | `models/ridge.pkl` |
 | | `python src/train/trainRF.py`                                       | `models/random_forest.pkl` |
