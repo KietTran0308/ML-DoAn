@@ -46,6 +46,7 @@ Chạy từ thư mục gốc của dự án, theo đúng thứ tự:
 | | `python src/train/trainRidge.py`                                    | `models/ridge.pkl` |
 | | `python src/train/trainRF.py`                                       | `models/random_forest.pkl` |
 | | `python src/train/trainXGB.py` (thêm `--skip-tuning` để chạy nhanh) | `models/xgboost.pkl` |
+| 5. Đánh giá cuối trên test (chạy một lần) | `python src/evaluate_test.py` (thêm `--split dev` để chạy thử không đụng test) | `reports/results_test.csv`, `error_by_price_bucket.csv`, `top_errors.csv`, `pred_vs_actual.png` |
 
 Bước 3 ghi đè `train/dev/test.csv`, nên sau khi chạy lại bước 2-3 phải huấn luyện lại ở bước 4.
 

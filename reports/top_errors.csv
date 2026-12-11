@@ -1,0 +1,11 @@
+district,area,gia_ghi_nhan,gia_du_doan,sai_so_tuyet_doi,thuoc_tinh_thieu
+Tân Bình,26.0,8.500000000000002,3.602973,4.897027015686037,"floors, bedrooms, bathrooms, frontage, access_road, legal_status, furniture_state, house_direction"
+Bình Thạnh,77.0,4.1,8.57002,4.470019721984864,"frontage, access_road, house_direction"
+Phú Nhuận,43.8,10.000000000000002,5.655097,4.344902992248537,"bedrooms, bathrooms, house_direction"
+Bình Thạnh,43.0,9.5,5.275729,4.224270820617676,"frontage, house_direction"
+Quận 9,81.0,2.75,6.919632,4.1696319580078125,"floors, bedrooms, bathrooms, frontage, access_road, legal_status, furniture_state, house_direction"
+Gò Vấp,60.0,9.5,5.4657187,4.034281253814697,"frontage, access_road, legal_status, furniture_state, house_direction"
+Quận 2,73.0,10.000000000000002,5.9780693,4.02193069458008,"access_road, house_direction"
+Cần Giờ,100.0,1.5,5.4409842,3.9409842491149902,"frontage, access_road, furniture_state, house_direction"
+Nhà Bè,55.5,7.950000000000001,4.234788,3.715212059020997,"floors, bedrooms, bathrooms, frontage, access_road, house_direction"
+Bình Chánh,189.0,10.000000000000002,6.290972,3.7090277671813983,
